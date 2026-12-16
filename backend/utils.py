@@ -11,6 +11,10 @@ def json_body():
     return data if isinstance(data, dict) else None
 #Viene poi chiamata nella route /auth/register
 
+#ritorno data come testo
+def iso(value):
+    return value.isoformat() if value else None
+
 #Prendo i dati da room e li trasormo in dizionario convertendo crated_at in una stringa
 def room_to_dict(room):
     return {
@@ -33,5 +37,14 @@ def join_request_to_dict(jr):
         "decided_at": jr.decided_at.isoformat() if jr.decided_at else None,
     }
 
-
+def message_to_dict(m):
+    """Message -> dizionario, con il nome dell'autore."""
+    return {
+        "id": m.id,
+        "user_id": m.user_id,
+        "username": m.user.username,
+        "room_id": m.room_id,
+        "body": m.body,
+        "created_at": iso(m.created_at),
+    }
 

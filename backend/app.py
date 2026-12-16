@@ -10,12 +10,12 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from db import Session
-from models import User, Room, JoinRequest, RoomMember, Status
+from models import User, Room, JoinRequest, RoomMember, Status, Message
 
 
 #ALTRI FILE
 #Mi importo i file dove ho ,esso le funzioni di supporto
-from utils import (error, json_body, room_to_dict, join_request_to_dict)
+from utils import (error, json_body, room_to_dict, join_request_to_dict, message_to_dict)
 from access import (active_membership, count_active)
 
 
@@ -173,8 +173,10 @@ def create_room():
         s.add(room)
 	#invia l'INSERT subito, così room.id esiste, ma senza chiudere
         s.flush()
-#la transazione (se qualcosa fallisce dopo, annulla tutto)
+    #la transazione (se qualcosa fallisce dopo, annulla tutto)
 
+        #il creatore è dentro
+        s.add(RoomMember(user_id=g.user_id, room_id=room.id))
         s.commit()
         payload = room_to_dict(room)
         return jsonify(payload), 201
@@ -288,6 +290,88 @@ def decide_request(request_id):
         jr.decided_at = func.now()
         s.commit()
         return jsonify(join_request_to_dict(jr)), 200
+
+#/rooms/<int:room_id>/join
+#Ingresso alla room
+@app.post("/rooms/<int:room_id>/join")
+@require_auth
+def join_room(room_id):
+    with Session() as s:
+        room = s.get(Room, room_id)
+        if room is None:
+            return error("stanza non trovata", 404)
+        if active_membership(s, g.user_id, room_id) is not None:
+            return error("sei già dentro la stanza", 409)
+
+        jr = s.scalar(select(JoinRequest).where(
+            JoinRequest.user_id == g.user_id, JoinRequest.room_id == room_id))
+        if jr is None or jr.status != Status.APPROVED:
+            return error("accesso non approvato", 403)
+        if count_active(s, room_id) >= room.capacity:
+            return error("stanza piena", 409)
+
+        s.add(RoomMember(user_id=g.user_id, room_id=room_id))
+        s.commit()
+        return jsonify(message="ingresso effettuato"), 201
+
+#lascia la stanza
+#/rooms/<int:room_id>/leave
+@app.post("/rooms/<int:room_id>/leave")
+@require_auth
+def leave_room(room_id):
+    with Session() as s:
+        room = s.get(Room, room_id)
+        if room is None:
+            return error("stanza non trovata", 404)
+        if room.owner_id == g.user_id:
+            return error("il proprietario non può uscire dalla propria stanza", 409)
+        member = active_membership(s, g.user_id, room_id)
+        if member is None:
+            return error("non sei dentro la stanza", 409)
+
+        member.left_at = func.now(6)  # now(6) = ora di MySQL con i microsecondi
+        s.commit()
+        return jsonify(message="uscita effettuata"), 200
+
+
+#prendi i messaggi
+#/rooms/<int:room_id>/leave
+@app.get("/rooms/<int:room_id>/messages")
+@require_auth
+def get_messages(room_id):
+    with Session() as s:
+        if s.get(Room, room_id) is None:
+            return error("stanza non trovata", 404)
+        member = active_membership(s, g.user_id, room_id)
+        if member is None:
+            return error("accesso alla stanza non autorizzato", 403)
+
+        msgs = s.scalars(select(Message).where(
+            Message.room_id == room_id,
+            Message.created_at > member.joined_at  # solo dopo il mio ingresso
+        ).order_by(Message.created_at, Message.id)).all()
+        return jsonify([message_to_dict(m) for m in msgs]), 200
+
+#invia i messaggi
+#/rooms/<int:room_id>/messages
+@app.post("/rooms/<int:room_id>/messages")
+@require_auth
+def send_message(room_id):
+    data = json_body()
+    body = data.get("body") if data else None
+    if not isinstance(body, str) or not body.strip() or len(body) > 2000:
+        return error("body obbligatorio, massimo 2000 caratteri", 400)
+
+    with Session() as s:
+        if s.get(Room, room_id) is None:
+            return error("stanza non trovata", 404)
+        if active_membership(s, g.user_id, room_id) is None:
+            return error("accesso alla stanza non autorizzato", 403)
+
+        msg = Message(user_id=g.user_id, room_id=room_id, body=body.strip())
+        s.add(msg)
+        s.commit()
+        return jsonify(message_to_dict(msg)), 201
 
 if __name__ == "__main__":
     app.run(port=5000, debug=True)

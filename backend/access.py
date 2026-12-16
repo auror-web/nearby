@@ -1,6 +1,13 @@
 from sqlalchemy import func, select
 from models import User, RoomMember
 
+def user_from_token(s, token):
+    """Trova l'utente che ha quel token. Restituisce l'utente oppure None.
+
+    Il token è la colonna users.token, scritta al login e azzerata al logout.
+    """
+    return s.scalar(select(User).where(User.token == token))
+
 
 def active_membership(s, user_id, room_id):
     #Seleziona l'uente che è dentro la stanza con quel quel user_id e romm_id che non è ancora uscito

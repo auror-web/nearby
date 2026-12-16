@@ -1,16 +1,17 @@
 #LIBRERIE
 #Aggiungo func per chiedere al db di utilizzare data e ora correnti, e altre classi da models
+import os
 import secrets
 from functools import wraps
 
 from flask import Flask, jsonify, request, g
 from flask_cors import CORS
-from sqlalchemy import select, text, func #func
+from sqlalchemy import select, text, func, delete
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash, check_password_hash
 
 from db import Session
-from models import User, Room, JoinRequest, RoomMember, Status, Message
+from models import User, Room, JoinRequest, RoomMember, Status, Message, Drawing
 
 
 #ALTRI FILE
@@ -372,6 +373,63 @@ def send_message(room_id):
         s.add(msg)
         s.commit()
         return jsonify(message_to_dict(msg)), 201
+
+@app.get("/rooms/<int:room_id>")
+@require_auth
+def room_detail(room_id):
+    with Session() as s:
+        room = s.get(Room, room_id)
+        if room is None:
+            return error("stanza non trovata", 404)
+        d = room_to_dict(room)
+        d["members_count"] = count_active(s, room_id)
+        d["is_owner"] = room.owner_id == g.user_id
+        d["is_member"] = active_membership(s, g.user_id, room_id) is not None
+        return jsonify(d), 200
+
+@app.put("/rooms/<int:room_id>")
+@require_auth
+def update_room(room_id):
+    data = json_body()
+    if data is None:
+        return error("corpo JSON non valido", 400)
+    name, capacity = data.get("name"), data.get("capacity")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 100:
+        return error("name obbligatorio, massimo 100 caratteri", 400)
+    if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1:
+        return error("capacity deve essere un intero maggiore di 0", 400)
+    with Session() as s:
+        room = s.get(Room, room_id)
+        if room is None:
+            return error("stanza non trovata", 404)
+        if room.owner_id != g.user_id:
+            return error("solo il proprietario può modificare", 403)
+        if capacity < count_active(s, room_id):
+            return error("capacity inferiore ai membri presenti", 409)
+        room.name, room.capacity = name.strip(), capacity
+        s.commit()
+        return jsonify(room_to_dict(room)), 200
+
+@app.delete("/rooms/<int:room_id>")
+@require_auth
+def delete_room(room_id):
+    with Session() as s:
+        room = s.get(Room, room_id)
+        if room is None:
+            return error("stanza non trovata", 404)
+        if room.owner_id != g.user_id:
+            return error("solo il proprietario può eliminare", 403)
+        files = list(s.scalars(select(Drawing.file_path).where(Drawing.room_id == room_id)))
+        for t in (Message, Drawing, RoomMember, JoinRequest):
+            s.execute(delete(t).where(t.room_id == room_id))
+        s.delete(room)
+        s.commit()
+    for f in files:
+        try:
+            os.remove(os.path.join(app.root_path, f))
+        except OSError:
+            pass
+    return jsonify(message="stanza eliminata"), 200
 
 if __name__ == "__main__":
     app.run(port=5000, debug=True)

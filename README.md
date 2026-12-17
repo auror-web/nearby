@@ -32,10 +32,7 @@ L'idea si ispira alla semplicità della comunicazione locale, permettendo agli u
 - SQLAlchemy — ORM per la gestione e l'interazione con il database.
 
 ### Frontend
-- React — client web
 - Angular + TypeScript — pannello amministrativo
-- Flutter + Dart — applicazione multipiattaforma
-
 ### Database
 - MySQL: gestione e persistenza dei dati.
 - MySQL Workbench: progettazione e gestione del database.

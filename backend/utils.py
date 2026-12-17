@@ -1,50 +1,53 @@
-from flask import jsonify, request 
-#Se hai un errore ritornami {error: xxx}
+from flask import jsonify, request
+
 
 def error(message, status):
+    """Restituisce una risposta JSON di errore con il relativo status code."""
     return jsonify(error=message), status
 
-#Se il JSON è rotto, vuoto oppure l'header non è JSON, restituisci None 
 
 def json_body():
+    """Restituisce il corpo JSON come dict, oppure None se non è valido."""
     data = request.get_json(silent=True)
     return data if isinstance(data, dict) else None
-#Viene poi chiamata nella route /auth/register
 
-#ritorno data come testo
+
 def iso(value):
+    """Converte un datetime in stringa ISO 8601, oppure None."""
     return value.isoformat() if value else None
 
-#Prendo i dati da room e li trasormo in dizionario convertendo crated_at in una stringa
+
 def room_to_dict(room):
+    """Converte un oggetto Room in dizionario."""
     return {
         "id": room.id,
         "name": room.name,
         "capacity": room.capacity,
         "owner_id": room.owner_id,
-        "created_at": room.created_at.isoformat() if room.created_at else None,
+        "created_at": iso(room.created_at),
     }
 
-#Prendo i dati da JoinRequest e li trasormo in dizionario convertendo crated_at e status in una stringa
+
 def join_request_to_dict(jr):
+    """Converte un oggetto JoinRequest in dizionario."""
     return {
         "id": jr.id,
         "user_id": jr.user_id,
         "username": jr.user.username,
         "room_id": jr.room_id,
-        "status": jr.status.value,  # Status è un Enum: nel JSON serve la stringa
-        "created_at": jr.created_at.isoformat() if jr.created_at else None,
-        "decided_at": jr.decided_at.isoformat() if jr.decided_at else None,
+        "status": jr.status.value,
+        "created_at": iso(jr.created_at),
+        "decided_at": iso(jr.decided_at),
     }
 
-def message_to_dict(m):
-    """Message -> dizionario, con il nome dell'autore."""
+
+def message_to_dict(msg):
+    """Converte un oggetto Message in dizionario (da chiamare con la sessione aperta)."""
     return {
-        "id": m.id,
-        "user_id": m.user_id,
-        "username": m.user.username,
-        "room_id": m.room_id,
-        "body": m.body,
-        "created_at": iso(m.created_at),
+        "id": msg.id,
+        "user_id": msg.user_id,
+        "username": msg.user.username,
+        "room_id": msg.room_id,
+        "body": msg.body,
+        "created_at": iso(msg.created_at),
     }
-

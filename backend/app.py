@@ -1,91 +1,128 @@
-#LIBRERIE
-#Aggiungo func per chiedere al db di utilizzare data e ora correnti, e altre classi da models
 import os
 import secrets
+import uuid
 from functools import wraps
 
-from flask import Flask, jsonify, request, g
+from flask import Flask, g, jsonify, request
 from flask_cors import CORS
-from sqlalchemy import select, text, func, delete
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
-from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
+from access import active_membership, count_active, user_from_token
 from db import Session
-from models import User, Room, JoinRequest, RoomMember, Status, Message, Drawing
+from models import Drawing, JoinRequest, Message, Room, RoomMember, Status, User
+from utils import (
+    error,
+    join_request_to_dict,
+    json_body,
+    message_to_dict,
+    room_to_dict,
+)
 
-
-#ALTRI FILE
-#Mi importo i file dove ho ,esso le funzioni di supporto
-from utils import (error, json_body, room_to_dict, join_request_to_dict, message_to_dict)
-from access import (active_membership, count_active)
-
-
-
-#AVVIO APP
-#Attivo Flask e CORS 
 app = Flask(__name__)
-#Cosi Angular e Flask saranno connessi
 CORS(app)
 
+# Cartella dei disegni PNG (nel DB si salva il percorso) e limite di 2 MB
+UPLOAD_DIR = os.path.join(app.static_folder, "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
-#BEARER TOKEN
-#Controlla il token prima di eseguire la rotta altrimenti Unauthorized
+
+def iso(value):
+    return value.isoformat() if value else None
+
+
+def drawing_to_dict(d):
+    return {
+        "id": d.id,
+        "user_id": d.user_id,
+        "username": d.user.username,
+        "room_id": d.room_id,
+        "file_path": d.file_path,
+        "url": "/" + d.file_path,
+        "created_at": iso(d.created_at),
+    }
+
+
 def require_auth(f):
     @wraps(f)
     def wrapper(*args, **kwargs):
-	#Prendo l'heder
         header = request.headers.get("Authorization", "")
-	#Inizia con Bearer?
         if not header.startswith("Bearer "):
             return error("token mancante", 401)
 
-	#Mi prendo solo il token
         token = header[len("Bearer "):].strip()
         if not token:
             return error("token mancante", 401)
+
         with Session() as s:
-            user = s.scalar(select(User).where(User.token == token))
+            user = user_from_token(s, token)
             if user is None:
                 return error("token non valido", 401)
-	#savlo l'id 
             g.user_id = user.id
         return f(*args, **kwargs)
     return wrapper
-#Viene poi richiamata in /rooms 
 
 
-#Route /stato con GET: Se il db funziona restituisce ok
-#Connetiti al db se funziona dimmi ok
+def room_for_member(s, room_id):
+    room = s.get(Room, room_id)
+    if room is None:
+        return None, error("stanza non trovata", 404)
+    if active_membership(s, g.user_id, room_id) is None:
+        return None, error("non sei dentro questa stanza", 403)
+    return room, None
+
+
+# ---------- errori in JSON ----------
+
+@app.errorhandler(404)
+def non_trovato(_):
+    return error("risorsa non trovata", 404)
+
+
+@app.errorhandler(405)
+def metodo_non_consentito(_):
+    return error("metodo non consentito", 405)
+
+
+@app.errorhandler(413)
+def troppo_grande(_):
+    return error("file troppo grande (massimo 2 MB)", 413)
+
+
+# ---------- stato del server ----------
+
 @app.get("/stato")
+@app.get("/health")
 def stato():
-    with Session() as s:
-        s.execute(text("SELECT 1"))
-    return jsonify(status="ok")
+    try:
+        with Session() as s:
+            s.execute(text("SELECT 1"))
+        return jsonify(status="ok"), 200
+    except Exception:
+        return jsonify(status="error", detail="database non raggiungibile"), 503
 
 
-#Route /auth/register con POST: Registra l’utente
+# ---------- autenticazione ----------
+
 @app.post("/auth/register")
 def register():
-	#Prendo il Json
     data = json_body()
-	#Controllo che non sia vuoto
     if data is None:
         return error("corpo JSON non valido", 400)
 
-	#Mi prendo userame e password
     username = data.get("username")
     password = data.get("password")
-	
-	#Se non sono stringhe ...
     if not isinstance(username, str) or not isinstance(password, str):
         return error("username e password sono obbligatori", 400)
+
     username = username.strip()
-	#Se non sono nei limiti di lungezza..
     if not username or len(username) > 50:
         return error("username obbligatorio, massimo 50 caratteri", 400)
     if len(password) < 8:
         return error("la password deve avere almeno 8 caratteri", 400)
-
 
     with Session() as s:
         user = User(
@@ -93,38 +130,30 @@ def register():
             password_hash=generate_password_hash(password),
         )
         s.add(user)
-	#Provo a salvare
         try:
             s.commit()
         except IntegrityError:
             s.rollback()
             return error("username già in uso", 409)
-        user_id, user_name = user.id, user.username
         return jsonify(id=user.id, username=user.username), 201
 
 
-#Route /auth/login con POST: Effettua il login
 @app.post("/auth/login")
 def login():
-	#Prendo il Json
     data = json_body()
-	#Controllo se è nullo
     if data is None:
         return error("corpo JSON non valido", 400)
 
     username = data.get("username")
     password = data.get("password")
-	#Controllo che l'utente li ha inseriti
     if not isinstance(username, str) or not isinstance(password, str):
         return error("username e password sono obbligatori", 400)
 
     with Session() as s:
         user = s.scalar(select(User).where(User.username == username.strip()))
-	#Se l'utente non esiste o la password non è corretta 401
         if user is None or not check_password_hash(user.password_hash, password):
             return error("credenziali non valide", 401)
 
-#Se va tutto bene generiamo il token formato esadecimale partendo da 32 byte casuali quindi 64 caratteri 
         token = secrets.token_hex(32)
         user.token = token
         user_id, user_name = user.id, user.username
@@ -132,247 +161,50 @@ def login():
         return jsonify(token=token, user={"id": user_id, "username": user_name}), 200
 
 
-
-#Route /auth/logout con POST: Effettua il logout
 @app.post("/auth/logout")
-#Controllo il token
 @require_auth
 def logout():
     with Session() as s:
-	#Prendo l'utente che ha quell'id e gli annullo il token
         user = s.get(User, g.user_id)
-        user.token = None
-        s.commit()
+        if user is not None:
+            user.token = None
+            s.commit()
     return jsonify(message="logout effettuato"), 200
 
 
+# ---------- stanze ----------
 
-#Route /rooms con POST: Crea una stanza
 @app.post("/rooms")
-#verifico il token
 @require_auth
 def create_room():
-	#Prendo il Json
     data = json_body()
-	#Controllo che non sia nulla
     if data is None:
         return error("corpo JSON non valido", 400)
 
     name = data.get("name")
-    capacity = data.get("capacity", 10) #massimo 10 persone
+    capacity = data.get("capacity", 10)
 
-	#Controlllo che name non è maggiore di 100 o vuoto
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 100:
         return error("name obbligatorio, massimo 100 caratteri", 400)
-
-	#controllo che capacity è int è almeno 1
     if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1:
         return error("capacity deve essere un intero maggiore di 0", 400)
 
     with Session() as s:
         room = Room(owner_id=g.user_id, name=name.strip(), capacity=capacity)
         s.add(room)
-	#invia l'INSERT subito, così room.id esiste, ma senza chiudere
         s.flush()
-    #la transazione (se qualcosa fallisce dopo, annulla tutto)
-
-        #il creatore è dentro
         s.add(RoomMember(user_id=g.user_id, room_id=room.id))
         s.commit()
-        payload = room_to_dict(room)
-        return jsonify(payload), 201
+        return jsonify(room_to_dict(room)), 201
 
-#Route /rooms con GET: Visualizza le stanze
+
 @app.get("/rooms")
-#Prendo il token
 @require_auth
 def list_rooms():
     with Session() as s:
         rooms = s.scalars(select(Room).order_by(Room.id)).all()
         return jsonify([room_to_dict(r) for r in rooms]), 200
 
-
-
-#Route /rooms/<int:room_id>/requests con POST: Invio richiesta per entrare nella stanza
-
-@app.post("/rooms/<int:room_id>/requests")
-#prendo il token
-@require_auth
-def send_request(room_id):
-    with Session() as s:
-	#controllo se la stanza è nulla o l'utente è già mebro
-        if s.get(Room, room_id) is None:
-            return error("stanza non trovata", 404)
-        if active_membership(s, g.user_id, room_id) is not None:
-            return error("sei già membro di questa stanza", 409)
-
-        jr = s.scalar(select(JoinRequest).where(
-            JoinRequest.user_id == g.user_id, JoinRequest.room_id == room_id))
-        if jr is None:
-            # prima richiesta: lo stato parte da PENDING (default dello schema)
-            jr = JoinRequest(user_id=g.user_id, room_id=room_id)
-            s.add(jr)
-        elif jr.status == Status.REJECTED:
-            # dopo un rifiuto: si riapre la richiesta esistente
-            jr.status = Status.PENDING
-            jr.created_at = func.now()  # func.now() = ora di MySQL
-            jr.decided_at = None
-        else:
-            # PENDING o APPROVED: non si può rimandare
-            return error("richiesta già inviata", 409)
-        s.commit()
-        return jsonify(join_request_to_dict(jr)), 201
-
-#Route /rooms/<int:room_id>/requests/me con GET: Visualizza la mia richiesta
-
-@app.get("/rooms/<int:room_id>/requests/me")
-#prendo il token
-@require_auth
-def my_request(room_id):
-    with Session() as s:
-        if s.get(Room, room_id) is None:
-            return error("stanza non trovata", 404)
-        jr = s.scalar(select(JoinRequest).where(
-            JoinRequest.user_id == g.user_id, JoinRequest.room_id == room_id))
-        if jr is None:
-            return jsonify(status="NOT_REQUESTED"), 200
-        return jsonify(status=jr.status.value), 200
-
-
-
-#Route /rooms/<int:room_id>/requests" con GET: Visualizza tutte le richieste
-
-@app.get("/rooms/<int:room_id>/requests")
-#prendo il token
-@require_auth
-def list_requests(room_id):
-    with Session() as s:
-        room = s.get(Room, room_id)
-        if room is None:
-            return error("stanza non trovata", 404)
-        if room.owner_id != g.user_id:
-            return error("solo il proprietario può vedere le richieste", 403)
-        reqs = s.scalars(select(JoinRequest).where(
-            JoinRequest.room_id == room_id,
-            JoinRequest.status == Status.PENDING)).all()
-        return jsonify([join_request_to_dict(r) for r in reqs]), 200
-
-
-#Route /requests/<int:request_id> con PATCH: Accetta o Rifiuta la richiesta
-#PATCH: Modifica parzialmente una risorsa a differenza di put che la modifica totalmente
-@app.patch("/requests/<int:request_id>")
-@require_auth
-def decide_request(request_id):
-    data = json_body()
-    if data is None or data.get("status") not in ("APPROVED", "REJECTED"):
-        return error("status deve essere APPROVED o REJECTED", 400)
-
-    with Session() as s:
-        jr = s.get(JoinRequest, request_id)
-	
-#Controllo se ce se è il proprietario e se è da decidere
-        if jr is None:
-            return error("richiesta non trovata", 404)
-        if jr.room.owner_id != g.user_id:  # jr.room usa la relationship di models.py
-            return error("solo il proprietario può decidere", 403)
-        if jr.status != Status.PENDING:
-            return error("richiesta già decisa", 409)
-	
-#Se accetta e la stanza non è piena i dati vengono agginti in RoomMeber altrimenti no
-        if data["status"] == "APPROVED":
-            if count_active(s, jr.room_id) >= jr.room.capacity:
-                return error("stanza piena", 409)  # la richiesta resta PENDING
-            # SOLO qui nasce la membership
-            s.add(RoomMember(user_id=jr.user_id, room_id=jr.room_id))
-            jr.status = Status.APPROVED
-        else:
-            jr.status = Status.REJECTED  # nessuna riga in room_members
-
-        jr.decided_at = func.now()
-        s.commit()
-        return jsonify(join_request_to_dict(jr)), 200
-
-#/rooms/<int:room_id>/join
-#Ingresso alla room
-@app.post("/rooms/<int:room_id>/join")
-@require_auth
-def join_room(room_id):
-    with Session() as s:
-        room = s.get(Room, room_id)
-        if room is None:
-            return error("stanza non trovata", 404)
-        if active_membership(s, g.user_id, room_id) is not None:
-            return error("sei già dentro la stanza", 409)
-
-        jr = s.scalar(select(JoinRequest).where(
-            JoinRequest.user_id == g.user_id, JoinRequest.room_id == room_id))
-        if jr is None or jr.status != Status.APPROVED:
-            return error("accesso non approvato", 403)
-        if count_active(s, room_id) >= room.capacity:
-            return error("stanza piena", 409)
-
-        s.add(RoomMember(user_id=g.user_id, room_id=room_id))
-        s.commit()
-        return jsonify(message="ingresso effettuato"), 201
-
-#lascia la stanza
-#/rooms/<int:room_id>/leave
-@app.post("/rooms/<int:room_id>/leave")
-@require_auth
-def leave_room(room_id):
-    with Session() as s:
-        room = s.get(Room, room_id)
-        if room is None:
-            return error("stanza non trovata", 404)
-        if room.owner_id == g.user_id:
-            return error("il proprietario non può uscire dalla propria stanza", 409)
-        member = active_membership(s, g.user_id, room_id)
-        if member is None:
-            return error("non sei dentro la stanza", 409)
-
-        member.left_at = func.now(6)  # now(6) = ora di MySQL con i microsecondi
-        s.commit()
-        return jsonify(message="uscita effettuata"), 200
-
-
-#prendi i messaggi
-#/rooms/<int:room_id>/leave
-@app.get("/rooms/<int:room_id>/messages")
-@require_auth
-def get_messages(room_id):
-    with Session() as s:
-        if s.get(Room, room_id) is None:
-            return error("stanza non trovata", 404)
-        member = active_membership(s, g.user_id, room_id)
-        if member is None:
-            return error("accesso alla stanza non autorizzato", 403)
-
-        msgs = s.scalars(select(Message).where(
-            Message.room_id == room_id,
-            Message.created_at > member.joined_at  # solo dopo il mio ingresso
-        ).order_by(Message.created_at, Message.id)).all()
-        return jsonify([message_to_dict(m) for m in msgs]), 200
-
-#invia i messaggi
-#/rooms/<int:room_id>/messages
-@app.post("/rooms/<int:room_id>/messages")
-@require_auth
-def send_message(room_id):
-    data = json_body()
-    body = data.get("body") if data else None
-    if not isinstance(body, str) or not body.strip() or len(body) > 2000:
-        return error("body obbligatorio, massimo 2000 caratteri", 400)
-
-    with Session() as s:
-        if s.get(Room, room_id) is None:
-            return error("stanza non trovata", 404)
-        if active_membership(s, g.user_id, room_id) is None:
-            return error("accesso alla stanza non autorizzato", 403)
-
-        msg = Message(user_id=g.user_id, room_id=room_id, body=body.strip())
-        s.add(msg)
-        s.commit()
-        return jsonify(message_to_dict(msg)), 201
 
 @app.get("/rooms/<int:room_id>")
 @require_auth
@@ -387,17 +219,20 @@ def room_detail(room_id):
         d["is_member"] = active_membership(s, g.user_id, room_id) is not None
         return jsonify(d), 200
 
+
 @app.put("/rooms/<int:room_id>")
 @require_auth
 def update_room(room_id):
     data = json_body()
     if data is None:
         return error("corpo JSON non valido", 400)
+
     name, capacity = data.get("name"), data.get("capacity")
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 100:
         return error("name obbligatorio, massimo 100 caratteri", 400)
     if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1:
         return error("capacity deve essere un intero maggiore di 0", 400)
+
     with Session() as s:
         room = s.get(Room, room_id)
         if room is None:
@@ -409,6 +244,7 @@ def update_room(room_id):
         room.name, room.capacity = name.strip(), capacity
         s.commit()
         return jsonify(room_to_dict(room)), 200
+
 
 @app.delete("/rooms/<int:room_id>")
 @require_auth
@@ -424,12 +260,246 @@ def delete_room(room_id):
             s.execute(delete(t).where(t.room_id == room_id))
         s.delete(room)
         s.commit()
+
     for f in files:
         try:
             os.remove(os.path.join(app.root_path, f))
         except OSError:
             pass
     return jsonify(message="stanza eliminata"), 200
+
+
+@app.post("/rooms/<int:room_id>/join")
+@require_auth
+def join_room(room_id):
+    with Session() as s:
+        room = s.get(Room, room_id)
+        if room is None:
+            return error("stanza non trovata", 404)
+        if active_membership(s, g.user_id, room_id) is not None:
+            return jsonify(message="sei già dentro la stanza"), 200
+
+        jr = s.scalar(
+            select(JoinRequest).where(
+                JoinRequest.user_id == g.user_id,
+                JoinRequest.room_id == room_id,
+            )
+        )
+        if jr is None or jr.status != Status.APPROVED:
+            return error("accesso non approvato", 403)
+        if count_active(s, room_id) >= room.capacity:
+            return error("stanza piena", 409)
+
+        s.add(RoomMember(user_id=g.user_id, room_id=room_id))
+        s.commit()
+        return jsonify(message="ingresso effettuato"), 201
+
+
+@app.post("/rooms/<int:room_id>/leave")
+@require_auth
+def leave_room(room_id):
+    with Session() as s:
+        room = s.get(Room, room_id)
+        if room is None:
+            return error("stanza non trovata", 404)
+        if room.owner_id == g.user_id:
+            return error("il proprietario non può uscire dalla propria stanza", 409)
+
+        member = active_membership(s, g.user_id, room_id)
+        if member is None:
+            return error("non sei dentro la stanza", 409)
+
+        member.left_at = func.now(6)
+        s.commit()
+        return jsonify(message="uscita effettuata"), 200
+
+
+# ---------- richieste di accesso ----------
+
+@app.post("/rooms/<int:room_id>/requests")
+@require_auth
+def send_request(room_id):
+    with Session() as s:
+        room = s.get(Room, room_id)
+        if room is None:
+            return error("stanza non trovata", 404)
+        if active_membership(s, g.user_id, room_id) is not None:
+            return error("sei già membro di questa stanza", 409)
+
+        jr = s.scalar(
+            select(JoinRequest).where(
+                JoinRequest.user_id == g.user_id,
+                JoinRequest.room_id == room_id,
+            )
+        )
+        if jr is None:
+            jr = JoinRequest(user_id=g.user_id, room_id=room_id, status=Status.PENDING)
+            s.add(jr)
+        elif jr.status == Status.REJECTED:
+            jr.status = Status.PENDING
+            jr.created_at = func.now()
+            jr.decided_at = None
+        else:
+            return error("richiesta già inviata", 409)
+
+        s.commit()
+        return jsonify(join_request_to_dict(jr)), 201
+
+
+@app.get("/rooms/<int:room_id>/requests/me")
+@require_auth
+def my_request(room_id):
+    with Session() as s:
+        if s.get(Room, room_id) is None:
+            return error("stanza non trovata", 404)
+        jr = s.scalar(
+            select(JoinRequest).where(
+                JoinRequest.user_id == g.user_id,
+                JoinRequest.room_id == room_id,
+            )
+        )
+        if jr is None:
+            return jsonify(status="NOT_REQUESTED"), 200
+        return jsonify(status=jr.status.value), 200
+
+
+@app.get("/rooms/<int:room_id>/requests")
+@require_auth
+def list_requests(room_id):
+    with Session() as s:
+        room = s.get(Room, room_id)
+        if room is None:
+            return error("stanza non trovata", 404)
+        if room.owner_id != g.user_id:
+            return error("solo il proprietario può vedere le richieste", 403)
+
+        stmt = select(JoinRequest).where(JoinRequest.room_id == room_id).order_by(JoinRequest.id)
+        status = request.args.get("status")
+        if status:
+            if status.upper() not in Status.__members__:
+                return error("status deve essere PENDING, APPROVED o REJECTED", 400)
+            stmt = stmt.where(JoinRequest.status == Status[status.upper()])
+        else:
+            stmt = stmt.where(JoinRequest.status == Status.PENDING)
+
+        reqs = s.scalars(stmt).all()
+        return jsonify([join_request_to_dict(r) for r in reqs]), 200
+
+
+@app.patch("/requests/<int:request_id>")
+@require_auth
+def decide_request(request_id):
+    data = json_body()
+    if data is None or data.get("status") not in ("APPROVED", "REJECTED"):
+        return error("status deve essere APPROVED o REJECTED", 400)
+
+    with Session() as s:
+        jr = s.get(JoinRequest, request_id)
+        if jr is None:
+            return error("richiesta non trovata", 404)
+        if jr.room.owner_id != g.user_id:
+            return error("solo il proprietario può decidere", 403)
+        if jr.status != Status.PENDING:
+            return error("richiesta già decisa", 409)
+
+        if data["status"] == "APPROVED":
+            if count_active(s, jr.room_id) >= jr.room.capacity:
+                return error("stanza piena", 409)
+            s.add(RoomMember(user_id=jr.user_id, room_id=jr.room_id))
+            jr.status = Status.APPROVED
+        else:
+            jr.status = Status.REJECTED
+
+        jr.decided_at = func.now()
+        s.commit()
+        return jsonify(join_request_to_dict(jr)), 200
+
+
+# ---------- messaggi ----------
+
+@app.get("/rooms/<int:room_id>/messages")
+@require_auth
+def get_messages(room_id):
+    limit = request.args.get("limit", default=50, type=int)
+    limit = max(1, min(limit, 200))
+    with Session() as s:
+        _, err = room_for_member(s, room_id)
+        if err:
+            return err
+        msgs = s.scalars(
+            select(Message)
+            .where(Message.room_id == room_id)
+            .order_by(Message.id.desc())
+            .limit(limit)
+        ).all()
+        return jsonify([message_to_dict(m) for m in reversed(msgs)]), 200
+
+
+@app.post("/rooms/<int:room_id>/messages")
+@require_auth
+def send_message(room_id):
+    data = json_body()
+    if data is None:
+        return error("corpo JSON non valido", 400)
+    body = data.get("body")
+    if not isinstance(body, str) or not body.strip() or len(body) > 2000:
+        return error("body obbligatorio, massimo 2000 caratteri", 400)
+
+    with Session() as s:
+        _, err = room_for_member(s, room_id)
+        if err:
+            return err
+        msg = Message(user_id=g.user_id, room_id=room_id, body=body.strip())
+        s.add(msg)
+        s.commit()
+        return jsonify(message_to_dict(msg)), 201
+
+
+# ---------- disegni ----------
+
+@app.post("/rooms/<int:room_id>/drawings")
+@require_auth
+def upload_drawing(room_id):
+    with Session() as s:
+        _, err = room_for_member(s, room_id)
+        if err:
+            return err
+
+        file = request.files.get("image")
+        if file is None:
+            return error("manca il file nel campo 'image' (multipart/form-data)", 400)
+        data = file.read()
+        if not data.startswith(PNG_SIGNATURE):
+            return error("il file deve essere un PNG", 400)
+
+        nome = f"{uuid.uuid4().hex}.png"
+        percorso = os.path.join(UPLOAD_DIR, nome)
+        with open(percorso, "wb") as f:
+            f.write(data)
+
+        drawing = Drawing(user_id=g.user_id, room_id=room_id, file_path=f"static/uploads/{nome}")
+        s.add(drawing)
+        try:
+            s.commit()
+        except Exception:
+            s.rollback()
+            os.remove(percorso)
+            raise
+        return jsonify(drawing_to_dict(drawing)), 201
+
+
+@app.get("/rooms/<int:room_id>/drawings")
+@require_auth
+def list_drawings(room_id):
+    with Session() as s:
+        _, err = room_for_member(s, room_id)
+        if err:
+            return err
+        disegni = s.scalars(
+            select(Drawing).where(Drawing.room_id == room_id).order_by(Drawing.id)
+        ).all()
+        return jsonify([drawing_to_dict(d) for d in disegni]), 200
+
 
 if __name__ == "__main__":
     app.run(port=5000, debug=True)

@@ -1,1 +1,38 @@
-<p>room-detail works!</p>
+@if (loading()) {
+  <p>Caricamento stanza...</p>
+} @else if (error()) {
+  <div>
+    <p>{{ error() }}</p>
+    <button type="button" (click)="loadRoom()">
+      Riprova
+    </button>
+  </div>
+} @else if (room()) {
+
+  <div>
+    <h1>{{ room().name }}</h1>
+
+    <p>Capienza: {{ room().capacity }}</p>
+
+    <p>Membri: {{ room().members_count }}</p>
+
+    @if (room().is_owner) {
+      <div class="flex gap-2">
+        <a
+          [routerLink]="['/rooms', room().id, 'edit']"
+          class="rounded bg-indigo-600 px-3 py-2 text-sm text-white"
+        >
+          Modifica
+        </a>
+
+        <button
+          type="button"
+          (click)="elimina()"
+          class="rounded bg-red-600 px-3 py-2 text-sm text-white"
+        >
+          Elimina
+        </button>
+      </div>
+    }
+  </div>
+}

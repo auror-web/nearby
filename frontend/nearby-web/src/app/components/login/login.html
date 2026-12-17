@@ -1,1 +1,73 @@
-<p>login works!</p>
+<div class="mx-auto mt-12 max-w-md rounded-xl bg-white p-6 shadow">
+
+  <h1 class="mb-6 text-center text-3xl font-bold text-indigo-700">
+    Nearby
+  </h1>
+
+  <h2 class="mb-4 text-xl font-semibold">Accedi</h2>
+
+  <form [formGroup]="form" (ngSubmit)="accedi()" class="space-y-4">
+
+    <div>
+      <label for="username" class="block text-sm font-medium">
+        Username
+      </label>
+
+      <input
+        id="username"
+        type="text"
+        formControlName="username"
+        class="mt-1 w-full rounded border p-2"
+      />
+
+      @if (form.controls.username.touched && form.controls.username.errors) {
+        <p class="mt-1 text-sm text-red-600">
+          Username obbligatorio
+        </p>
+      }
+    </div>
+
+    <div>
+      <label for="password" class="block text-sm font-medium">
+        Password
+      </label>
+
+      <input
+        id="password"
+        type="password"
+        formControlName="password"
+        class="mt-1 w-full rounded border p-2"
+      />
+
+      @if (form.controls.password.touched && form.controls.password.errors) {
+        <p class="mt-1 text-sm text-red-600">
+          @if (form.controls.password.errors['required']) {
+            Password obbligatoria
+          }
+          @else if (form.controls.password.errors['minlength']) {
+            La password deve contenere almeno 8 caratteri
+          }
+        </p>
+      }
+    </div>
+
+    @if (error()) {
+      <p class="rounded bg-red-100 p-3 text-sm text-red-700">
+        {{ error() }}
+      </p>
+    }
+
+    <button
+      type="submit"
+      [disabled]="loading() || form.invalid"
+      class="w-full rounded bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50"
+    >
+      @if (loading()) {
+        Accesso in corso...
+      } @else {
+        Accedi
+      }
+    </button>
+
+  </form>
+</div>

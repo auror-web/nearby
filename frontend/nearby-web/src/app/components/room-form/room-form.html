@@ -1,1 +1,82 @@
-<p>room-form works!</p>
+@if (loading()) {
+  <p class="text-gray-600">Caricamento stanza...</p>
+} @else {
+  <div class="mx-auto max-w-lg rounded-xl bg-white p-6 shadow">
+
+    <h1 class="mb-6 text-2xl font-bold">
+      {{ roomId === null ? 'Crea una stanza' : 'Modifica stanza' }}
+    </h1>
+
+    @if (error()) {
+      <p class="mb-4 rounded bg-red-100 p-3 text-sm text-red-700">
+        {{ error() }}
+      </p>
+    }
+
+    <form [formGroup]="form" (ngSubmit)="salva()" class="space-y-4">
+
+      <div>
+        <label for="name" class="mb-1 block font-medium">
+          Nome della stanza
+        </label>
+
+        <input
+          id="name"
+          type="text"
+          formControlName="name"
+          maxlength="100"
+          class="w-full rounded border p-2"
+        />
+
+        @if (form.controls.name.touched && form.controls.name.errors) {
+          <p class="mt-1 text-sm text-red-600">
+            Il nome è obbligatorio e non può superare 100 caratteri.
+          </p>
+        }
+      </div>
+
+      <div>
+        <label for="capacity" class="mb-1 block font-medium">
+          Capienza massima
+        </label>
+
+        <input
+          id="capacity"
+          type="number"
+          formControlName="capacity"
+          min="1"
+          class="w-full rounded border p-2"
+        />
+
+        @if (form.controls.capacity.touched && form.controls.capacity.errors) {
+          <p class="mt-1 text-sm text-red-600">
+            La capienza deve essere almeno 1.
+          </p>
+        }
+      </div>
+
+      @if (isOwner()) {
+        <button
+          type="submit"
+          [disabled]="saving()"
+          class="w-full rounded bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50"
+        >
+          @if (saving()) {
+            Salvataggio...
+          } @else {
+            Salva
+          }
+        </button>
+      }
+
+      <button
+        type="button"
+        routerLink="/rooms"
+        class="w-full rounded border px-4 py-2"
+      >
+        Annulla
+      </button>
+
+    </form>
+  </div>
+}

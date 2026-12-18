@@ -1,82 +1,58 @@
-@if (loading()) {
-  <p class="text-gray-600">Caricamento stanza...</p>
-} @else {
-  <div class="mx-auto max-w-lg rounded-xl bg-white p-6 shadow">
+<div class="mx-auto max-w-md rounded-xl bg-white p-6 shadow">
+  <h1 class="mb-4 text-2xl font-bold">{{ id === null ? 'Nuova stanza' : 'Modifica stanza' }}</h1>
 
-    <h1 class="mb-6 text-2xl font-bold">
-      {{ roomId === null ? 'Crea una stanza' : 'Modifica stanza' }}
-    </h1>
-
-    @if (error()) {
-      <p class="mb-4 rounded bg-red-100 p-3 text-sm text-red-700">
-        {{ error() }}
-      </p>
-    }
-
-    <form [formGroup]="form" (ngSubmit)="salva()" class="space-y-4">
-
+  @if (loading()) {
+    <div class="flex items-center gap-2 text-gray-600">
+      <span class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent"></span>
+      Caricamento...
+    </div>
+  } @else {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
       <div>
-        <label for="name" class="mb-1 block font-medium">
-          Nome della stanza
-        </label>
-
-        <input
-          id="name"
-          type="text"
-          formControlName="name"
-          maxlength="100"
-          class="w-full rounded border p-2"
-        />
-
+        <label for="name" class="block text-sm font-medium">Nome della stanza</label>
+        <input id="name" formControlName="name" class="mt-1 w-full rounded border p-2" />
         @if (form.controls.name.touched && form.controls.name.errors) {
           <p class="mt-1 text-sm text-red-600">
-            Il nome è obbligatorio e non può superare 100 caratteri.
+            @if (form.controls.name.errors['required']) { Il nome è obbligatorio }
+            @else if (form.controls.name.errors['maxlength']) { Massimo 100 caratteri }
           </p>
         }
       </div>
 
       <div>
-        <label for="capacity" class="mb-1 block font-medium">
-          Capienza massima
-        </label>
-
-        <input
-          id="capacity"
-          type="number"
-          formControlName="capacity"
-          min="1"
-          class="w-full rounded border p-2"
-        />
-
+        <label for="capacity" class="block text-sm font-medium">Capienza</label>
+        <input id="capacity" type="number" formControlName="capacity" class="mt-1 w-full rounded border p-2" />
         @if (form.controls.capacity.touched && form.controls.capacity.errors) {
           <p class="mt-1 text-sm text-red-600">
-            La capienza deve essere almeno 1.
+            @if (form.controls.capacity.errors['required']) { La capienza è obbligatoria }
+            @else if (form.controls.capacity.errors['min']) { Almeno 1 persona }
+            @else if (form.controls.capacity.errors['pattern']) { Inserisci un numero intero }
           </p>
         }
       </div>
 
-      @if (isOwner()) {
-        <button
-          type="submit"
-          [disabled]="saving()"
-          class="w-full rounded bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50"
-        >
-          @if (saving()) {
-            Salvataggio...
-          } @else {
-            Salva
-          }
-        </button>
+      @if (error()) {
+        <p class="rounded bg-red-100 p-2 text-sm text-red-700">{{ error() }}</p>
       }
 
-      <button
-        type="button"
-        routerLink="/rooms"
-        class="w-full rounded border px-4 py-2"
-      >
-        Annulla
-      </button>
+      <div class="flex flex-wrap items-center gap-3">
+        <button type="submit" [disabled]="saving() || !canEdit()"
+          class="flex items-center gap-2 rounded bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">
+          @if (saving()) {
+            <span class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+          }
+          {{ id === null ? 'Crea stanza' : 'Salva modifiche' }}
+        </button>
 
+        <a routerLink="/rooms" class="text-sm text-gray-600 underline">Annulla</a>
+
+        @if (id !== null && canEdit()) {
+          <button type="button" (click)="elimina()" [disabled]="saving()"
+            class="ml-auto rounded bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+            Elimina
+          </button>
+        }
+      </div>
     </form>
-  </div>
-}
+  }
+</div>

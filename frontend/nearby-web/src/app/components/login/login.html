@@ -1,73 +1,45 @@
-<div class="mx-auto mt-12 max-w-md rounded-xl bg-white p-6 shadow">
+<div class="mx-auto mt-10 max-w-sm rounded-xl bg-white p-6 shadow">
+  <h1 class="mb-4 text-2xl font-bold">{{ registerMode() ? 'Registrati' : 'Accedi' }}</h1>
 
-  <h1 class="mb-6 text-center text-3xl font-bold text-indigo-700">
-    Nearby
-  </h1>
-
-  <h2 class="mb-4 text-xl font-semibold">Accedi</h2>
-
-  <form [formGroup]="form" (ngSubmit)="accedi()" class="space-y-4">
-
+  <form [formGroup]="form" (ngSubmit)="submit()" class="space-y-4">
     <div>
-      <label for="username" class="block text-sm font-medium">
-        Username
-      </label>
-
-      <input
-        id="username"
-        type="text"
-        formControlName="username"
-        class="mt-1 w-full rounded border p-2"
-      />
-
+      <label for="username" class="block text-sm font-medium">Username</label>
+      <input id="username" formControlName="username" class="mt-1 w-full rounded border p-2" />
       @if (form.controls.username.touched && form.controls.username.errors) {
         <p class="mt-1 text-sm text-red-600">
-          Username obbligatorio
+          @if (form.controls.username.errors['required']) { Lo username è obbligatorio }
+          @else if (form.controls.username.errors['maxlength']) { Massimo 50 caratteri }
         </p>
       }
     </div>
 
     <div>
-      <label for="password" class="block text-sm font-medium">
-        Password
-      </label>
-
-      <input
-        id="password"
-        type="password"
-        formControlName="password"
-        class="mt-1 w-full rounded border p-2"
-      />
-
+      <label for="password" class="block text-sm font-medium">Password</label>
+      <input id="password" type="password" formControlName="password" class="mt-1 w-full rounded border p-2" />
       @if (form.controls.password.touched && form.controls.password.errors) {
         <p class="mt-1 text-sm text-red-600">
-          @if (form.controls.password.errors['required']) {
-            Password obbligatoria
-          }
-          @else if (form.controls.password.errors['minlength']) {
-            La password deve contenere almeno 8 caratteri
-          }
+          @if (form.controls.password.errors['required']) { La password è obbligatoria }
+          @else if (form.controls.password.errors['minlength']) { Almeno 8 caratteri }
         </p>
       }
     </div>
 
     @if (error()) {
-      <p class="rounded bg-red-100 p-3 text-sm text-red-700">
-        {{ error() }}
-      </p>
+      <p class="rounded bg-red-100 p-2 text-sm text-red-700">{{ error() }}</p>
     }
 
-    <button
-      type="submit"
-      [disabled]="loading() || form.invalid"
-      class="w-full rounded bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50"
-    >
+    <button type="submit" [disabled]="loading()"
+      class="flex w-full items-center justify-center gap-2 rounded bg-indigo-600 p-2 font-semibold text-white disabled:opacity-50">
       @if (loading()) {
-        Accesso in corso...
+        <span class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+        Attendi...
       } @else {
-        Accedi
+        {{ registerMode() ? 'Crea account' : 'Accedi' }}
       }
     </button>
-
   </form>
+
+  <button type="button" (click)="toggle()" class="mt-4 text-sm text-indigo-600 underline">
+    {{ registerMode() ? 'Hai già un account? Accedi' : 'Non hai un account? Registrati' }}
+  </button>
 </div>

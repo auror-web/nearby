@@ -10,26 +10,38 @@ import { AuthService } from '../../services/auth';
   templateUrl: './login.html',
   styleUrl: './login.css'
 })
+
+//dammi una copia già pronta di questo strumento e mettila in questa variabile
 export class Login {
+  //form reattivo tipo per login registrazione ecc...
   private fb = inject(FormBuilder);
+  //parla col backend
   private api = inject(ApiService);
+  //autenticazione
   private auth = inject(AuthService);
+  //cambiare rotte
   private router = inject(Router);
 
+  // traccia modalità
   registerMode = signal(false);
+  //caricamento in corso
   loading = signal(false);
+  //eventuale errore
   error = signal('');
 
+  //username max 50 password max 8
   form = this.fb.nonNullable.group({
     username: ['', [Validators.required, Validators.maxLength(50)]],
     password: ['', [Validators.required, Validators.minLength(8)]],
   });
 
+  //cambia modalità
   toggle() {
     this.registerMode.update(v => !v);
     this.error.set('');
   }
 
+  //controlla eccezzioni
   submit() {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -40,6 +52,7 @@ export class Login {
     this.error.set('');
 
     const accedi = () => this.api.login(username, password).subscribe({
+      //salva il token, ferma il caricamento e manda alla pagina /rooms
       next: r => {
         this.auth.save(r.token, r.user.id);
         this.loading.set(false);
@@ -48,6 +61,7 @@ export class Login {
       error: e => this.fail(e),
     });
 
+    //se la modalità è registrazione crea l'utente sul backend e rimani ad ascoltare se ci sono errori
     if (this.registerMode()) {
       this.api.register(username, password).subscribe({ next: accedi, error: e => this.fail(e) });
     } else {

@@ -9,11 +9,15 @@ import { AuthService } from '../../services/auth';
   templateUrl: './navbar.html',
   styleUrl: './navbar.css'
 })
+
+//dammi una copia già pronta di questo strumento e mettila in questa variabile
 export class Navbar {
+  //auth non è private perché serve direttamente dentro il template HTML della Navbar
   auth = inject(AuthService);
   private api = inject(ApiService);
   private router = inject(Router);
 
+  //il menu parte chiuso e torna chiuso dopo il logout
   menuOpen = signal(false);
 
   logout() {

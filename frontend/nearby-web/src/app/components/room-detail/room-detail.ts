@@ -28,18 +28,24 @@ export class RoomDetail implements OnInit, OnDestroy {
 
   // chat
   messages = signal<any[]>([]);
+  //connessione tramite web socket
   wsOnline = signal(false);
   chatError = signal('');
   sending = signal(false);
+  //posso resettare è diventa vuota non null, ma non può essere null o maggiore di 2000
   text = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(2000)] });
+  //incapsula l'elemento DOM nativo HTML
   box = viewChild<ElementRef<HTMLElement>>('box');
 
   // disegno
   drawings = signal<any[]>([]);
   drawError = signal('');
+  //Indica se c'è un'operazione in corso legata al disegno
   drawBusy = signal(false);
   color = signal('#000000');
+  //spessore del tratto
   size = signal(3);
+  //gomma
   eraser = signal(false);
   canvas = viewChild<ElementRef<HTMLCanvasElement>>('cv');
   private drawingNow = false;
@@ -56,11 +62,13 @@ export class RoomDetail implements OnInit, OnDestroy {
     });
   }
 
+  //attivo timer
   ngOnInit() {
     this.refresh();
     this.timer = setInterval(() => this.tick(), 3000);
   }
 
+  //disattivo timer
   ngOnDestroy() {
     clearInterval(this.timer);
     this.closeWs();
@@ -88,8 +96,11 @@ export class RoomDetail implements OnInit, OnDestroy {
     });
   }
 
+  //appena viene inviata è in pending
   requestAccess() { this.act(this.api.sendRequest(this.id), () => this.reqStatus.set('PENDING')); }
+  //hiede al server di far rientrare l'utente nella stanza corrente (
   rejoin() { this.act(this.api.joinRoom(this.id), () => this.refresh(true)); }
+
   leave() {
     if (!confirm('Vuoi uscire dalla stanza?')) return;
     this.act(this.api.leaveRoom(this.id), () => this.refresh(true));
@@ -133,7 +144,7 @@ export class RoomDetail implements OnInit, OnDestroy {
   }
 
   private openWs() {
-    const ws = new WebSocket('ws://localhost:8000/ws/rooms/' + this.id + '?token=' + this.auth.token);
+    const ws = new WebSocket('ws://' + window.location.hostname + ':8000/ws/rooms/' + this.id + '?token=' + this.auth.token);    
     this.ws = ws;
     ws.onopen = () => this.wsOnline.set(true);
     ws.onclose = () => { if (this.ws === ws) this.wsOnline.set(false); };

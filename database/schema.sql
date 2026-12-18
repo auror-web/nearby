@@ -1,57 +1,15 @@
 USE nearby;
+SET SQL_SAFE_UPDATES = 0;
+START TRANSACTION;
 
-DROP TABLE IF EXISTS drawings, messages, room_members, join_requests, rooms, users;
+DELETE FROM nearby.messages      WHERE room_id IN (1,2,3,4,15,20,21,22);
+DELETE FROM nearby.drawings      WHERE room_id IN (1,2,3,4,15,20,21,22);
+DELETE FROM nearby.room_members  WHERE room_id IN (1,2,3,4,15,20,21,22);
+DELETE FROM nearby.join_requests WHERE room_id IN (1,2,3,4,15,20,21,22);
+DELETE FROM nearby.rooms         WHERE id      IN (1,2,3,4,15,20,21,22);
 
-CREATE TABLE users (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  username VARCHAR(50) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
-  token VARCHAR(64) NULL UNIQUE,
- created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE TABLE rooms (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  owner_id INT NOT NULL,
-  name VARCHAR(100) NOT NULL,
-  capacity INT NOT NULL DEFAULT 10,
- created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (owner_id) REFERENCES users(id)
-);
-CREATE TABLE join_requests (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id INT NOT NULL,
-  room_id INT NOT NULL,
-  status ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
- created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  decided_at DATETIME NULL,
-  UNIQUE (user_id, room_id),
-  FOREIGN KEY (user_id) REFERENCES users(id),
-  FOREIGN KEY (room_id) REFERENCES rooms(id)
-);
-CREATE TABLE room_members (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id INT NOT NULL,
-  room_id INT NOT NULL,
-  joined_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  left_at DATETIME(6) NULL,
-  FOREIGN KEY (user_id) REFERENCES users(id),
-  FOREIGN KEY (room_id) REFERENCES rooms(id)
-);
-CREATE TABLE messages (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id INT NOT NULL,
-  room_id INT NOT NULL,
-  body TEXT NOT NULL,
-  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  FOREIGN KEY (user_id) REFERENCES users(id),
-  FOREIGN KEY (room_id) REFERENCES rooms(id)
-);
-CREATE TABLE drawings (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id INT NOT NULL,
-  room_id INT NOT NULL,
-  file_path VARCHAR(255) NOT NULL,
- created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (user_id) REFERENCES users(id),
-  FOREIGN KEY (room_id) REFERENCES rooms(id)
-);
+-- controllo: devono restare solo le stanze di aurora
+SELECT r.id, r.name, u.username AS creatore
+FROM nearby.rooms r JOIN nearby.users u ON u.id = r.owner_id
+ORDER BY r.id;
+COMMIT;

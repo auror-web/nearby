@@ -1,11 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 
-const B = 'http://localhost:5000';
+const B = 'http://' + window.location.hostname + ':5000';
 
 // Unico servizio che parla con l'API Flask
 @Injectable({ providedIn: 'root' })
 export class ApiService {
+  //inietta il client HTTP di Angular per fare richieste verso il server
   private http = inject(HttpClient);
 
   // autenticazione

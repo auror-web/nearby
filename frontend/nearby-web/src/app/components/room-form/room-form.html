@@ -20,12 +20,14 @@
       </div>
 
       <div>
-        <label for="capacity" class="block text-sm font-medium">Capienza</label>
-        <input id="capacity" type="number" formControlName="capacity" class="mt-1 w-full rounded border p-2" />
+        <label for="capacity" class="block text-sm font-medium">Capienza (da 1 a {{ maxCapacity }})</label>
+        <input id="capacity" type="number" min="1" [attr.max]="maxCapacity"
+          formControlName="capacity" class="mt-1 w-full rounded border p-2" />
         @if (form.controls.capacity.touched && form.controls.capacity.errors) {
           <p class="mt-1 text-sm text-red-600">
             @if (form.controls.capacity.errors['required']) { La capienza è obbligatoria }
             @else if (form.controls.capacity.errors['min']) { Almeno 1 persona }
+            @else if (form.controls.capacity.errors['max']) { Al massimo {{ maxCapacity }} persone }
             @else if (form.controls.capacity.errors['pattern']) { Inserisci un numero intero }
           </p>
         }

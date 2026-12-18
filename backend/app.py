@@ -28,6 +28,7 @@ UPLOAD_DIR = os.path.join(app.static_folder, "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+MAX_CAPACITY = 50   # numero massimo di persone per stanza
 
 
 def iso(value):
@@ -180,7 +181,7 @@ def create_room():
     data = json_body()
     if data is None:
         return error("corpo JSON non valido", 400)
-
+    
     name = data.get("name")
     capacity = data.get("capacity", 10)
 
@@ -188,6 +189,10 @@ def create_room():
         return error("name obbligatorio, massimo 100 caratteri", 400)
     if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1:
         return error("capacity deve essere un intero maggiore di 0", 400)
+        # prima: capacity < 1
+    if isinstance(capacity, bool) or not isinstance(capacity, int) or not 1 <= capacity <= MAX_CAPACITY:
+        return error(f'capacity deve essere un intero da 1 a {MAX_CAPACITY}', 400)
+    
 
     with Session() as s:
         room = Room(owner_id=g.user_id, name=name.strip(), capacity=capacity)
@@ -232,6 +237,9 @@ def update_room(room_id):
         return error("name obbligatorio, massimo 100 caratteri", 400)
     if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity < 1:
         return error("capacity deve essere un intero maggiore di 0", 400)
+        # prima: capacity < 1
+    if isinstance(capacity, bool) or not isinstance(capacity, int) or not 1 <= capacity <= MAX_CAPACITY:
+        return error(f'capacity deve essere un intero da 1 a {MAX_CAPACITY}', 400)
 
     with Session() as s:
         room = s.get(Room, room_id)
@@ -502,4 +510,4 @@ def list_drawings(room_id):
 
 
 if __name__ == "__main__":
-    app.run(port=5000, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=True)

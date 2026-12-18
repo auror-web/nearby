@@ -7,6 +7,7 @@ import { RoomForm } from './components/room-form/room-form';
 import { RequestsPanel } from './components/requests-panel/requests-panel';
 import { NotFound } from './components/not-found/not-found';
 
+//Rotte
 export const routes: Routes = [
   { path: '', redirectTo: 'rooms', pathMatch: 'full' },
   { path: 'login', component: Login },

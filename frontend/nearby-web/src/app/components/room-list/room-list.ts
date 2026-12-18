@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../services/api';
+import { AuthService } from '../../services/auth';
 
 @Component({
   selector: 'app-room-list',
@@ -10,6 +11,7 @@ import { ApiService } from '../../services/api';
 })
 export class RoomList implements OnInit {
   private api = inject(ApiService);
+  auth = inject(AuthService);
 
   rooms = signal<any[]>([]);
   loading = signal(true);

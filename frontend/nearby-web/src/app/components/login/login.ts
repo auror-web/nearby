@@ -8,7 +8,7 @@ import { AuthService } from '../../services/auth';
   selector: 'app-login',
   imports: [ReactiveFormsModule],
   templateUrl: './login.html',
-  styleUrl: './login.css',
+  styleUrl: './login.css'
 })
 export class Login {
   private fb = inject(FormBuilder);
@@ -16,41 +16,51 @@ export class Login {
   private auth = inject(AuthService);
   private router = inject(Router);
 
+  registerMode = signal(false);
   loading = signal(false);
   error = signal('');
 
   form = this.fb.nonNullable.group({
-    username: ['', Validators.required],
-    password: ['', [Validators.required, Validators.minLength(8)]]
+    username: ['', [Validators.required, Validators.maxLength(50)]],
+    password: ['', [Validators.required, Validators.minLength(8)]],
   });
 
-  accedi() {
+  toggle() {
+    this.registerMode.update(v => !v);
+    this.error.set('');
+  }
+
+  submit() {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
-
+    const { username, password } = this.form.getRawValue();
     this.loading.set(true);
     this.error.set('');
 
-    const { username, password } = this.form.getRawValue();
-
-    this.api.login(username, password).subscribe({
+    const accedi = () => this.api.login(username, password).subscribe({
       next: r => {
         this.auth.save(r.token, r.user.id);
+        this.loading.set(false);
         this.router.navigate(['/rooms']);
       },
-      error: e => {
-        this.loading.set(false);
-
-        this.error.set(
-          e.status === 401
-            ? 'Username o password non corretti'
-            : e.status === 0
-              ? 'Server non raggiungibile: controlla che Flask sia acceso'
-              : (e.error?.error ?? 'Errore imprevisto')
-        );
-      }
+      error: e => this.fail(e),
     });
+
+    if (this.registerMode()) {
+      this.api.register(username, password).subscribe({ next: accedi, error: e => this.fail(e) });
+    } else {
+      accedi();
+    }
+  }
+
+  private fail(e: any) {
+    this.loading.set(false);
+    this.error.set(
+      e.status === 0 ? 'Server non raggiungibile: controlla che Flask sia acceso'
+      : e.status === 401 ? 'Username o password errati'
+      : e.status === 409 ? 'Username già in uso'
+      : (e.error?.error ?? 'Errore imprevisto'));
   }
 }

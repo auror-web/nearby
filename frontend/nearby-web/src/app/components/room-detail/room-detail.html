@@ -1,38 +1,142 @@
 @if (loading()) {
-  <p>Caricamento stanza...</p>
+  <div class="flex items-center gap-2 text-gray-600">
+    <span class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent"></span>
+    Caricamento...
+  </div>
 } @else if (error()) {
-  <div>
+  <div class="rounded bg-red-100 p-3 text-red-700">
     <p>{{ error() }}</p>
-    <button type="button" (click)="loadRoom()">
-      Riprova
-    </button>
+    <div class="mt-2 flex gap-3">
+      <button type="button" (click)="refresh()" class="rounded bg-red-600 px-3 py-1 text-sm text-white">Riprova</button>
+      <a routerLink="/rooms" class="text-sm underline">Torna alle stanze</a>
+    </div>
   </div>
 } @else if (room()) {
 
-  <div>
-    <h1>{{ room().name }}</h1>
-
-    <p>Capienza: {{ room().capacity }}</p>
-
-    <p>Membri: {{ room().members_count }}</p>
-
-    @if (room().is_owner) {
-      <div class="flex gap-2">
-        <a
-          [routerLink]="['/rooms', room().id, 'edit']"
-          class="rounded bg-indigo-600 px-3 py-2 text-sm text-white"
-        >
-          Modifica
-        </a>
-
-        <button
-          type="button"
-          (click)="elimina()"
-          class="rounded bg-red-600 px-3 py-2 text-sm text-white"
-        >
-          Elimina
-        </button>
-      </div>
-    }
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <a routerLink="/rooms" class="text-sm text-indigo-600 underline">← Stanze</a>
+      <h1 class="text-2xl font-bold">{{ room().name }}</h1>
+      <p class="text-sm text-gray-600">Presenti: {{ room().members_count }} / {{ room().capacity }}</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      @if (room().is_owner) {
+        <a [routerLink]="['/rooms', id, 'requests']" class="rounded bg-amber-500 px-3 py-1 text-sm font-semibold text-white">Richieste</a>
+        <a [routerLink]="['/rooms', id, 'edit']" class="rounded border px-3 py-1 text-sm">Modifica</a>
+      }
+      @if (room().is_member && !room().is_owner) {
+        <button type="button" (click)="leave()" [disabled]="busy()" class="rounded bg-red-600 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50">Esci</button>
+      }
+    </div>
   </div>
+
+  @if (actionError()) {
+    <p class="mb-3 rounded bg-red-100 p-2 text-sm text-red-700">{{ actionError() }}</p>
+  }
+
+  @if (!room().is_member) {
+    <!-- NON SONO DENTRO: stato della richiesta -->
+    <div class="rounded-xl bg-white p-6 shadow">
+      @switch (reqStatus()) {
+        @case ('PENDING') {
+          <div class="flex items-center gap-3">
+            <span class="inline-block h-5 w-5 animate-spin rounded-full border-2 border-amber-500 border-t-transparent"></span>
+            <p>La tua richiesta è <strong>in attesa</strong>: quando il proprietario approva, entri da solo.</p>
+          </div>
+        }
+        @case ('APPROVED') {
+          <p class="mb-3">Sei stato approvato ma al momento non sei nella stanza.</p>
+          <button type="button" (click)="rejoin()" [disabled]="busy()" class="rounded bg-green-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Rientra</button>
+        }
+        @case ('REJECTED') {
+          <p class="mb-3 text-red-700">La tua richiesta è stata <strong>rifiutata</strong>.</p>
+          <button type="button" (click)="requestAccess()" [disabled]="busy()" class="rounded bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Invia di nuovo la richiesta</button>
+        }
+        @default {
+          <p class="mb-3">Non fai ancora parte di questa stanza.</p>
+          <button type="button" (click)="requestAccess()" [disabled]="busy()" class="rounded bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Richiedi accesso</button>
+        }
+      }
+    </div>
+  } @else {
+
+    <!-- SONO DENTRO: chat -->
+    <section class="mb-6 rounded-xl bg-white p-4 shadow">
+      <div class="mb-2 flex items-center justify-between">
+        <h2 class="font-semibold">Chat</h2>
+        <span class="text-xs" [class.text-green-600]="wsOnline()" [class.text-gray-500]="!wsOnline()">
+          {{ wsOnline() ? '● In tempo reale' : '○ Aggiornamento ogni 3 secondi' }}
+        </span>
+      </div>
+
+      <div #box class="mb-3 h-64 space-y-2 overflow-y-auto rounded bg-gray-50 p-2">
+        @for (m of messages(); track m.id) {
+          <div class="flex flex-col" [class.items-end]="m.user_id === auth.userId" [class.items-start]="m.user_id !== auth.userId">
+            <span class="text-xs text-gray-500">{{ m.username }}</span>
+            <p class="max-w-[80%] break-words rounded-lg px-3 py-1"
+              [class.bg-indigo-600]="m.user_id === auth.userId"
+              [class.text-white]="m.user_id === auth.userId"
+              [class.bg-gray-200]="m.user_id !== auth.userId">{{ m.body }}</p>
+          </div>
+        } @empty {
+          <p class="text-sm text-gray-500">Nessun messaggio: scrivi il primo.</p>
+        }
+      </div>
+
+      @if (chatError()) {
+        <p class="mb-2 rounded bg-red-100 p-2 text-sm text-red-700">{{ chatError() }}</p>
+      }
+
+      <form (submit)="$event.preventDefault(); send()" class="flex gap-2">
+        <input [formControl]="text" placeholder="Scrivi un messaggio" class="flex-1 rounded border p-2" />
+        <button type="submit" [disabled]="sending()" class="rounded bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">Invia</button>
+      </form>
+    </section>
+
+    <!-- SONO DENTRO: disegno -->
+    <section class="mb-6 rounded-xl bg-white p-4 shadow">
+      <h2 class="mb-2 font-semibold">Disegno</h2>
+
+      <div class="mb-2 flex flex-wrap items-center gap-3 text-sm">
+        <label class="flex items-center gap-1">Colore
+          <input type="color" [value]="color()" (input)="setColor($any($event.target).value)" />
+        </label>
+        <label class="flex items-center gap-1">Spessore
+          <input type="range" min="1" max="20" [value]="size()" (input)="setSize($any($event.target).value)" />
+        </label>
+        <button type="button" (click)="eraser.set(!eraser())" class="rounded border px-2 py-1"
+          [class.bg-gray-800]="eraser()" [class.text-white]="eraser()">Gomma</button>
+        <button type="button" (click)="clearCanvas()" class="rounded border px-2 py-1">Cancella tutto</button>
+      </div>
+
+      <canvas #cv width="600" height="360"
+        class="w-full touch-none rounded border bg-white"
+        (pointerdown)="start($event)" (pointermove)="move($event)"
+        (pointerup)="stop()" (pointercancel)="stop()"></canvas>
+
+      @if (drawError()) {
+        <p class="mt-2 rounded bg-red-100 p-2 text-sm text-red-700">{{ drawError() }}</p>
+      }
+
+      <button type="button" (click)="sendDrawing()" [disabled]="drawBusy()"
+        class="mt-3 flex items-center gap-2 rounded bg-indigo-600 px-4 py-2 font-semibold text-white disabled:opacity-50">
+        @if (drawBusy()) {
+          <span class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
+        }
+        Invia disegno
+      </button>
+
+      <h3 class="mb-2 mt-5 text-sm font-semibold text-gray-700">Disegni nella stanza</h3>
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        @for (d of drawings(); track d.id) {
+          <figure class="rounded border bg-gray-50 p-1">
+            <img [src]="fileUrl(d.url)" alt="Disegno di {{ d.username }}" class="w-full rounded" />
+            <figcaption class="text-center text-xs text-gray-500">{{ d.username }}</figcaption>
+          </figure>
+        } @empty {
+          <p class="col-span-full text-sm text-gray-500">Nessun disegno inviato.</p>
+        }
+      </div>
+    </section>
+  }
 }

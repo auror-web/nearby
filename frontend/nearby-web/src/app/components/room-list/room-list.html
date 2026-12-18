@@ -21,7 +21,13 @@
       <li class="rounded-xl bg-white p-4 shadow">
         <h2 class="text-lg font-semibold">{{ room.name }}</h2>
         <p class="text-sm text-gray-600">Capienza: {{ room.capacity }}</p>
-        <a [routerLink]="['/rooms', room.id]" class="mt-3 inline-block text-sm font-semibold text-indigo-600 underline">Apri</a>
+        <div class="mt-3 flex flex-wrap items-center gap-4">
+          <a [routerLink]="['/rooms', room.id]" class="text-sm font-semibold text-indigo-600 underline">Apri</a>
+          @if (room.owner_id === auth.userId) {
+            <a [routerLink]="['/rooms', room.id, 'requests']" class="text-sm font-semibold text-green-700 underline">Richieste</a>
+            <a [routerLink]="['/rooms', room.id, 'edit']" class="text-sm font-semibold text-amber-600 underline">Modifica</a>
+          }
+        </div>
       </li>
     }
   </ul>

@@ -10,8 +10,9 @@ import { ApiService } from '../../services/api';
   styleUrl: './requests-panel.css'
 })
 
-//dammi una copia già pronta di questo strumento e mettila in questa variabile
+//classe e attributi per il request panel
 export class RequestsPanel implements OnInit, OnDestroy {
+  //dammi una copia già pronta di questo strumento e mettila in questa variabile
   private api = inject(ApiService);
   private route = inject(ActivatedRoute);
 

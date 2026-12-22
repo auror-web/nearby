@@ -10,11 +10,11 @@ import { NotFound } from './components/not-found/not-found';
 //Rotte
 export const routes: Routes = [
   { path: '', redirectTo: 'rooms', pathMatch: 'full' },
-  { path: 'login', component: Login },
-  { path: 'rooms', component: RoomList, canActivate: [authGuard] },
-  { path: 'rooms/new', component: RoomForm, canActivate: [authGuard] },   // prima di rooms/:id
-  { path: 'rooms/:id', component: RoomDetail, canActivate: [authGuard] },
-  { path: 'rooms/:id/edit', component: RoomForm, canActivate: [authGuard] },
-  { path: 'rooms/:id/requests', component: RequestsPanel, canActivate: [authGuard] },
-  { path: '**', component: NotFound }                                    // sempre per ultima
+  { path: 'login', component: Login },                                                    //login/registrazione
+  { path: 'rooms', component: RoomList, canActivate: [authGuard] },                       //home
+  { path: 'rooms/new', component: RoomForm, canActivate: [authGuard] },                   //Crea stanza (prima di rooms/:id)
+  { path: 'rooms/:id', component: RoomDetail, canActivate: [authGuard] },                 //Entra nella stanza
+  { path: 'rooms/:id/edit', component: RoomForm, canActivate: [authGuard] },              //Modifica stanza
+  { path: 'rooms/:id/requests', component: RequestsPanel, canActivate: [authGuard] },     //Richiesta
+  { path: '**', component: NotFound }                                                     //Not found (sempre per ultima)
 ];

@@ -54,6 +54,8 @@ export class RoomDetail implements OnInit, OnDestroy {
   private timer?: any;
   private chatStarted = false;
 
+
+  // ---------- canavas ----------
   constructor() {
     // appena il canvas compare, lo riempio di bianco (altrimenti il PNG sarebbe trasparente)
     effect(() => {
@@ -98,14 +100,16 @@ export class RoomDetail implements OnInit, OnDestroy {
 
   //appena viene inviata è in pending
   requestAccess() { this.act(this.api.sendRequest(this.id), () => this.reqStatus.set('PENDING')); }
-  //hiede al server di far rientrare l'utente nella stanza corrente (
+  //chiede al server di far rientrare l'utente nella stanza corrente (
   rejoin() { this.act(this.api.joinRoom(this.id), () => this.refresh(true)); }
+
 
   leave() {
     if (!confirm('Vuoi uscire dalla stanza?')) return;
     this.act(this.api.leaveRoom(this.id), () => this.refresh(true));
   }
 
+  //-----------Gestione caricamento ed errori-----------------
   private act(obs: Observable<any>, ok: () => void) {
     this.busy.set(true);
     this.actionError.set('');
@@ -143,6 +147,7 @@ export class RoomDetail implements OnInit, OnDestroy {
     this.drawings.set([]);
   }
 
+  //-------------ws----------------
   private openWs() {
     const ws = new WebSocket('ws://' + window.location.hostname + ':8000/ws/rooms/' + this.id + '?token=' + this.auth.token);    
     this.ws = ws;
@@ -163,6 +168,7 @@ export class RoomDetail implements OnInit, OnDestroy {
     w?.close();
   }
 
+  //------------messages anche senza ws-------------------
   loadMessages() {
     this.api.getMessages(this.id).subscribe({
       next: m => { this.messages.set(m); this.scrollDown(); },
@@ -202,22 +208,26 @@ export class RoomDetail implements OnInit, OnDestroy {
   setColor(v: string) { this.color.set(v); this.eraser.set(false); }
   setSize(v: string) { this.size.set(Number(v)); }
 
+  //riempie l'intera area del canvas con il colore bianco
   private resetCanvas(c: HTMLCanvasElement) {
     const ctx = c.getContext('2d')!;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, c.width, c.height);
   }
 
+  //cancella tutto
   clearCanvas() {
     const c = this.canvas()?.nativeElement;
     if (c) this.resetCanvas(c);
   }
 
+  //converte la posizione del puntatore dalle dimensioni visive del canvas a quelle interne del disegno.
   private point(e: PointerEvent, c: HTMLCanvasElement) {
     const r = c.getBoundingClientRect();
     return { x: (e.clientX - r.left) * c.width / r.width, y: (e.clientY - r.top) * c.height / r.height };
   }
 
+  //imposta spessore, estremità e giunzioni arrotondate del tratto e il colore (bianco se la gomma è attiva, altrimenti quello scelto).
   private applyStyle(ctx: CanvasRenderingContext2D) {
     ctx.lineWidth = this.size();
     ctx.lineCap = 'round';
@@ -225,6 +235,7 @@ export class RoomDetail implements OnInit, OnDestroy {
     ctx.strokeStyle = this.eraser() ? '#ffffff' : this.color();
   }
 
+  //avvia tratto
   start(e: PointerEvent) {
     const c = this.canvas()?.nativeElement;
     if (!c) return;
@@ -239,6 +250,7 @@ export class RoomDetail implements OnInit, OnDestroy {
     ctx.stroke();
   }
 
+  //prolunga tratto
   move(e: PointerEvent) {
     if (!this.drawingNow) return;
     const c = this.canvas()?.nativeElement;
@@ -250,8 +262,10 @@ export class RoomDetail implements OnInit, OnDestroy {
     ctx.stroke();
   }
 
+  //ferma tratto
   stop() { this.drawingNow = false; }
 
+  //invia disegno
   sendDrawing() {
     const c = this.canvas()?.nativeElement;
     if (!c) return;
